@@ -1,0 +1,1484 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>3d2dmapmaker · 点云处理工作台</title>
+<style>
+ :root{--bg:#11161b;--panel:#171e25;--panel2:#1d262f;--line:#2b3742;--txt:#e7edf3;--dim:#8b98a5;--acc:#3b82f6;--ok:#39d98a;--bad:#ff6b5e;--warn:#f2b84b}
+ *{box-sizing:border-box}html,body{height:100%}
+ body{margin:0;font-family:system-ui,'Segoe UI','Noto Sans SC',sans-serif;background:var(--bg);color:var(--txt);overflow:hidden;display:flex;flex-direction:column}
+ header{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line);flex:none}
+ header .brand{font-weight:700;font-size:14px;margin-right:8px}
+ header .brand small{color:var(--dim);font-weight:400;margin-left:6px}
+ .toolbtn{padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--txt);font-size:12.5px;cursor:pointer}
+ .toolbtn.active{background:var(--acc);border-color:var(--acc);color:#fff}
+ .toolbtn:disabled{opacity:.4;cursor:default}
+ .spacer{flex:1}
+ main{flex:1;display:flex;min-height:0}
+ aside#tree{width:250px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+ #viewport{flex:1;position:relative;min-width:0}
+ #viewport canvas{display:block}
+ #selrect{position:absolute;border:1.5px dashed var(--acc);background:rgba(59,130,246,.12);display:none;pointer-events:none;z-index:5}
+ #lassocv{position:absolute;inset:0;pointer-events:none;z-index:4}
+ #vhint{position:absolute;left:12px;bottom:10px;font-size:11.5px;color:var(--dim);line-height:1.6;pointer-events:none;text-shadow:0 1px 2px #000}
+ #empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:14px;flex-direction:column;gap:10px}
+ aside#tools{width:330px;background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:12px;min-height:0}
+ footer{flex:none;background:var(--panel);border-top:1px solid var(--line);padding:6px 14px;font-size:12px;color:var(--dim);display:flex;gap:18px}
+ h2{font-size:12px;color:var(--dim);margin:0 0 8px;font-weight:600;letter-spacing:.4px}
+ .tree-sec{border-bottom:1px solid var(--line);padding:10px 12px}
+ .cloud-item{display:flex;align-items:center;gap:8px;font-size:13px;padding:2px 0}
+ .cloud-item .dot{width:8px;height:8px;border-radius:50%;background:var(--acc);flex:none}
+ .meta{font-size:11.5px;color:var(--dim);margin-top:4px;line-height:1.7}
+ .layer{display:flex;align-items:center;gap:7px;font-size:12.5px;padding:3px 0}
+ .layer input{width:auto}
+ .layer .sw{width:10px;height:10px;border-radius:2px;flex:none}
+ .hist{font-size:11.5px;color:var(--dim);line-height:1.75;max-height:220px;overflow-y:auto}
+ .hist div::before{content:'· '}
+ .card{border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:var(--panel2)}
+ .card h3{margin:0 0 10px;font-size:13px}
+ .card p{font-size:11.5px;color:var(--dim);line-height:1.6;margin:0 0 8px}
+ label{display:block;font-size:11.5px;color:var(--dim);margin:8px 0 3px}
+ input,select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:5px;background:#10161d;color:var(--txt);font-size:13px}
+ .row{display:flex;gap:8px;align-items:flex-end}.row>div{flex:1;min-width:0}
+ .btn{padding:7px 12px;border:0;border-radius:5px;background:var(--acc);color:#fff;font-size:13px;cursor:pointer}
+ .btn.secondary{background:#27313b;border:1px solid var(--line);color:var(--txt)}
+ .btn.danger{background:#8a2e28}
+ .btn:disabled{opacity:.45;cursor:default}
+ .btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+ .kv{display:flex;justify-content:space-between;font-size:12px;padding:3px 0;color:var(--dim)}
+ .kv b{color:var(--txt);font-weight:600}
+ table{border-collapse:collapse;width:100%;font-size:11.5px;margin-top:6px}
+ td{padding:3px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+ .ok{color:var(--ok);font-weight:600}.bad{color:var(--bad);font-weight:600}
+ #preview{width:100%;border:1px solid var(--line);border-radius:6px;margin-top:8px}
+ details{margin-top:8px}summary{font-size:11.5px;color:var(--dim);cursor:pointer}
+ pre{background:#10161d;border:1px solid var(--line);border-radius:5px;padding:8px;font-size:11px;overflow:auto;max-height:240px}
+ #status{font-size:12px;color:var(--dim)}
+ .hidden{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">3d2dmapmaker<small>点云处理工作台</small></div>
+  <button class="toolbtn" id="btnOpen">打开点云…</button>
+  <button class="toolbtn" id="btnDemo">演示场景</button>
+  <span style="width:1px;height:20px;background:var(--line)"></span>
+  <button class="toolbtn tool" data-tool="denoise" disabled>去噪</button>
+  <button class="toolbtn tool" data-tool="ground" disabled>地面分离</button>
+  <button class="toolbtn tool" data-tool="select" disabled>删除选区</button>
+  <button class="toolbtn tool" data-tool="origin" disabled>原点修正</button>
+  <button class="toolbtn tool" data-tool="project" disabled>3D 投影 2D</button>
+  <button class="toolbtn tool" data-tool="mapedit" disabled>2D 地图编辑</button>
+  <button class="toolbtn tool" data-tool="export" disabled>投影 2D · 导出</button>
+  <button class="toolbtn tool" data-tool="bbs" disabled>BBS 后处理</button>
+  <span class="spacer"></span>
+  <button class="toolbtn" id="btnUndo" disabled>撤销</button>
+</header>
+<main>
+  <aside id="tree">
+    <div class="tree-sec">
+      <h2>数据树</h2>
+      <div class="cloud-item"><span class="dot"></span><span id="cloudName">（未加载）</span></div>
+      <div class="meta" id="cloudMeta"></div>
+    </div>
+    <div class="tree-sec hidden" id="layerSec">
+      <h2>分类图层</h2>
+      <div class="layer"><input type="checkbox" id="lyGround" checked><span class="sw" style="background:#4cc977"></span><span>地面 <span id="nGround" style="color:var(--dim)"></span></span><button class="toolbtn" id="delGround" style="margin-left:auto;padding:1px 8px;font-size:11px">删除</button></div>
+      <div class="layer"><input type="checkbox" id="lyNon" checked><span class="sw" style="background:#e8a13c"></span><span>非地面 <span id="nNon" style="color:var(--dim)"></span></span><button class="toolbtn" id="delNon" style="margin-left:auto;padding:1px 8px;font-size:11px">删除</button></div>
+      <div class="layer hidden" id="rowCanopy"><input type="checkbox" id="lyCanopy" checked><span class="sw" style="background:#b57cf2"></span><span>冠层 <span id="nCanopy" style="color:var(--dim)"></span></span><button class="toolbtn" id="delCanopy" style="margin-left:auto;padding:1px 8px;font-size:11px">删除</button></div>
+      <div class="layer hidden" id="rowTopCut"><span class="sw" style="background:#e05555"></span><span>顶部裁切（已移除）<span id="nTopCut" style="color:var(--dim)"></span></span></div>
+      <div class="meta hidden" id="canopyHint">冠层点不参与 2D 地图与障碍点云导出（导出时自动剔除）</div>
+    </div>
+    <div class="tree-sec" style="flex:1;overflow:auto">
+      <h2>历史步骤</h2>
+      <div class="hist" id="hist"></div>
+    </div>
+  </aside>
+  <div id="viewport">
+    <div id="selrect"></div>
+    <canvas id="lassocv"></canvas>
+    <div id="empty">点击「演示场景」或「打开点云」开始<br><small>之后用顶部工具栏执行各个处理步骤</small></div>
+    <div id="vhint"></div>
+    <div id="mapEditor" class="hidden" style="position:absolute;inset:0;z-index:6;background:#0d1117">
+      <div id="exPreviewWrap" style="position:absolute;inset:0;overflow:hidden;background:#0d1117">
+        <div id="meStage" style="position:absolute;left:0;top:0;transform-origin:0 0">
+          <img id="exPreviewImg" draggable="false" style="display:block;user-select:none">
+          <canvas id="exEditCv" style="position:absolute;left:0;top:0;width:100%;height:100%;display:none;cursor:crosshair"></canvas>
+        </div>
+      </div>
+      <div id="meEmpty" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:13px;pointer-events:none">先在「3D 投影 2D」页生成 2D 地图</div>
+    </div>
+  </div>
+  <aside id="tools">
+    <div class="card" id="card-none">
+      <h3>工作流</h3>
+      <p>按 CloudCompare 式流程逐步处理：<br>1. 去噪（统计离群点）<br>2. 地面分离（结果进入分类图层）<br>3. 删除选区（直接在透视视图里框选，无需切换视角）<br>4. 原点修正（平移 + 朝向角，同时作用于 2D 图与定位点云）<br>5. 投影 2D 并导出地图包 + BBS 资产</p>
+      <p>每一步都可即时查看点云变化，并可随时撤销。</p>
+    </div>
+    <div class="card hidden" id="card-denoise">
+      <h3>去噪 · 统计离群点滤波</h3>
+      <p>按近邻平均距离剔除离群点（SOR），适用于消除扫描噪点与鬼影。</p>
+      <div class="row">
+        <div><label>近邻数 k</label><input id="dnK" type="number" value="16"></div>
+        <div><label>std 倍数</label><input id="dnStd" type="number" step="0.1" value="1.0"></div>
+      </div>
+      <div class="btns"><button class="btn" id="dnGo">执行去噪</button></div>
+    </div>
+    <div class="card hidden" id="card-ground">
+      <h3>地面分离 + 顶部遮挡去除</h3>
+      <p>分离结果写入左侧「分类图层」（绿=地面，橙=非地面）。坡地/树林请选「地形格网」。顶部裁剪按相对地形高度删除树冠/挑檐，保留树干与柱子。</p>
+      <div class="row">
+        <div><label>地面模型</label>
+          <select id="grMode">
+            <option value="plane">平面 RANSAC（平地）</option>
+            <option value="terrain">地形格网（坡地/树林）</option>
+            <option value="csf">布料模拟 CSF（坡地首选）</option>
+          </select>
+        </div>
+        <div><label>栅格 (m)</label><input id="grCell" type="number" step="0.1" value="1.0"></div>
+        <div><label>厚度 (m)</label><input id="grTh" type="number" step="0.05" value="0.2"></div>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <div><label>顶部裁切算法</label>
+          <select id="tcMethod">
+            <option value="height" selected>高度阈值（相对地形）</option>
+            <option value="suspend">悬空支撑分析（保留高柱）</option>
+          </select>
+        </div>
+        <div><label>顶部裁剪：相对地面高度 (m)</label>
+          <div style="display:flex;gap:6px;align-items:center">
+            <input id="tcZ" type="number" step="0.1" value="2.5" style="flex:1">
+            <button class="toolbtn" id="tcPlaneBtn" title="在 3D 视图中显示裁切高度平面">显示平面</button>
+          </div>
+        </div>
+        <div><label>冠层聚类体素 (m)</label><input id="cpVox" type="number" step="0.05" value="0.35"></div>
+      </div>
+      <div class="row hidden" id="suspendRow">
+        <div><label>候选最低高度 (m)</label><input id="tcMinH" type="number" step="0.1" value="1.5"></div>
+        <div><label>支撑圆柱半径 (m)</label><input id="tcSupR" type="number" step="0.1" value="0.6"></div>
+        <div><label>支撑深度 (m)</label><input id="tcSupD" type="number" step="0.5" value="2.0"></div>
+        <div><label>最少支撑点数</label><input id="tcSupN" type="number" step="5" value="30"></div>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <div><label>干冠切分算法</label>
+          <select id="cpMethod">
+            <option value="combined" selected>联合判定（谷点+冠幅，默认）</option>
+            <option value="valley">高度谷点</option>
+            <option value="width">冠幅突增</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div><label>谷点 bin (m)</label><input id="cpBin" type="number" step="0.05" value="0.25"></div>
+        <div><label>谷点搜索下限 (m)</label><input id="cpLo" type="number" step="0.1" value="0.8"></div>
+        <div><label>谷点搜索上限 (m)</label><input id="cpHi" type="number" step="0.1" value="3.5"></div>
+      </div>
+      <div class="row">
+        <div><label>冠幅突增阈值 (m)</label><input id="cpMinR" type="number" step="0.1" value="0.8"></div>
+        <div><label>冠幅增长倍数</label><input id="cpGrowth" type="number" step="0.1" value="2.5"></div>
+      </div>
+      <div class="btns">
+        <button class="btn" id="grGo">执行分离</button>
+        <button class="btn" id="tcGo">去除顶部遮挡</button>
+        <button class="btn" id="cpGo">冠层分离（保留树干）</button>
+      </div>
+    </div>
+    <div class="card hidden" id="card-select">
+      <h3>删除选区</h3>
+      <p>左键拖矩形（视锥）、多边形套索点选闭合、或圆柱点击（按半径圈选一株树）。<b>右键拖动 = 旋转视角，中键（或 Shift+右键）= 平移，滚轮缩放</b>，随时可转着选。选区先预演计数，确认后再执行。</p>
+      <div class="btns" style="margin-top:4px">
+        <button class="btn secondary" id="shapeRect">矩形框选</button>
+        <button class="btn secondary" id="shapeLasso">多边形套索</button>
+        <button class="btn secondary" id="shapeCylinder">圆柱点击</button>
+        <button class="btn secondary" id="shapeCluster">聚类点击</button>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <div><label>圆柱半径 (m)</label><input id="cylR" type="number" step="0.1" value="1.5"></div>
+        <div><label>聚类：半径 (m)</label><input id="clRadius" type="number" step="0.1" value="0.5"></div>
+        <div><label>聚类：最小簇点数</label><input id="clMin" type="number" step="5" value="20"></div>
+      </div>
+      <div class="row">
+        <div><label>高度层 z 下限</label><input id="zbLo" type="number" step="0.1" placeholder="auto"></div>
+        <div><label>高度层 z 上限</label><input id="zbHi" type="number" step="0.1" placeholder="auto"></div>
+      </div>
+      <label style="margin-top:2px;display:block"><input type="checkbox" id="zbPlanes" style="width:auto"> 显示高度层上下限平面（半透明，绿=下限 / 橙=上限）</label>
+      <div class="btns">
+        <button class="btn secondary" id="zbGo">选择高度层</button>
+        <button class="btn secondary" id="selDemo">示例选区（空中杂点）</button>
+      </div>
+      <div class="kv"><span>已选点数</span><b id="selCount">0</b></div>
+      <div class="kv"><span>预演</span><b id="selPreview">—</b></div>
+      <div class="btns">
+        <button class="btn danger" id="selDelete" disabled>删除选中点</button>
+        <button class="btn" id="selKeep" disabled style="background:#2e7d4f">仅保留选中点</button>
+        <button class="btn secondary" id="selClear" disabled>清除选区</button>
+      </div>
+    </div>
+    <div class="card hidden" id="card-origin">
+      <h3>原点位置 / 方向修正</h3>
+      <p>修改偏移/旋转时点云<b>实时预览</b>（红色不提交），点「应用修正」才写入数据。变换同时作用于 2D 投影与 localization/map.pcd。</p>
+      <div class="row">
+        <div><label>原点 X</label><input id="ogX" type="number" step="0.1" value="0"></div>
+        <div><label>原点 Y</label><input id="ogY" type="number" step="0.1" value="0"></div>
+        <div><label>原点 Z</label><input id="ogZ" type="number" step="0.1" value="0"></div>
+      </div>
+      <div class="row">
+        <div><label>朝向 yaw (deg)</label><input id="ogYaw" type="number" step="1" value="0"></div>
+        <div><label>俯仰 pitch (deg)</label><input id="ogPitch" type="number" step="0.5" value="0"></div>
+        <div><label>横滚 roll (deg)</label><input id="ogRoll" type="number" step="0.5" value="0"></div>
+      </div>
+      <div class="btns">
+        <button class="btn secondary" id="ogPca">PCA 建议</button>
+        <button class="btn secondary" id="ogReset">重置预览</button>
+        <button class="btn" id="ogGo">应用修正</button>
+      </div>
+      <label style="margin-top:8px;display:block">参考基准（世界原点，透明辅助面）</label>
+      <div class="btns" style="margin-top:2px">
+        <button class="toolbtn" id="refGrid">网格</button>
+        <button class="toolbtn" id="refXY">X-Y 平面</button>
+        <button class="toolbtn" id="refXZ">X-Z 平面</button>
+        <button class="toolbtn" id="refYZ">Y-Z 平面</button>
+        <button class="toolbtn" id="refFacing">朝向平面</button>
+      </div>
+      <div class="kv" style="margin-top:10px"><span>累计修正</span><b id="ogInfo">无</b></div>
+      <div class="kv"><span>预览状态</span><b id="ogPreview">—</b></div>
+    </div>
+    <div class="card hidden" id="card-project">
+      <h3>3D 投影 2D · 生成地图</h3>
+      <p>把当前 3D 点云投影成 2D 导航栅格。<b>先在这里调好生成参数</b>（分辨率 / 视界补全 / 障碍高度 / Z 截取 / 地图优化），点「生成 2D 地图」；生成结果到「2D 地图编辑」页做手绘精修，满意后到「投影 2D · 导出」页出包。</p>
+      <div class="row">
+        <div><label>分辨率 (m/cell)</label><input id="exRes" type="number" step="0.01" value="0.1"></div>
+        <div><label>视界补全</label>
+          <select id="exFill"><option value="interior" selected>interior 填空洞</option><option value="none">none</option></select>
+        </div>
+      </div>
+      <div class="btns" style="margin-top:2px">
+        <button class="toolbtn" data-res="0.05">0.05m</button>
+        <button class="toolbtn" data-res="0.1">0.1m</button>
+        <button class="toolbtn" data-res="0.2">0.2m</button>
+        <button class="toolbtn" data-res="0.5">0.5m</button>
+      </div>
+      <label>障碍最小高度 (m)：<span id="exObstacleV">0.15</span></label>
+      <input type="range" id="exObstacle" min="0.05" max="0.6" step="0.05" value="0.15">
+      <div class="row">
+        <div><label>Z 轴截取：最低 (m，空=不限)</label><input id="exZmin" type="number" step="0.1" placeholder="auto"></div>
+        <div><label>最高 (m，空=不限)</label><input id="exZmax" type="number" step="0.1" placeholder="auto"></div>
+        <div style="flex:0 0 auto;display:flex;align-items:flex-end"><button class="toolbtn" id="exPlaneBtn" title="在 3D 视图中显示 Z 截取上下限平面">显示平面</button></div>
+      </div>
+      <label style="margin-top:6px;display:block">地图优化（投影时网格后处理，实时预览）</label>
+      <div class="row">
+        <div><label>开运算去散点 (格)</label><input id="exOpening" type="number" step="1" value="0"></div>
+        <div><label>闭运算填缝 (格)</label><input id="exClosing" type="number" step="1" value="0"></div>
+      </div>
+      <div class="row">
+        <div><label>最小障碍簇 (格，0=关)</label><input id="exMinCluster" type="number" step="5" value="0"></div>
+        <div><label>障碍膨胀半径 (m)</label><input id="exInflation" type="number" step="0.05" value="0"></div>
+      </div>
+      <div class="btns" style="margin-top:6px">
+        <button class="btn" id="exPreviewBtn">生成 2D 地图</button>
+      </div>
+      <div id="proStats" style="font-size:11.5px;color:var(--dim);margin-top:8px;line-height:1.7">尚未生成：加载点云并调好参数后点上方按钮</div>
+      <img id="proImg" class="hidden" style="width:100%;border:1px solid var(--line);border-radius:6px;margin-top:8px" alt="2D 地图投影结果">
+      <div class="tip">生成后去「2D 地图编辑」页可放大精修（擦除障碍 / 涂不可通过 / 画墙）；参数只需在这里调，编辑与导出共用。</div>
+    </div>
+    <div class="card hidden" id="card-mapedit">
+      <h3>2D 导航地图编辑</h3>
+      <p>对「3D 投影 2D」生成的地图做手绘精修（橡皮擦 / 涂不可通过 / 画墙）。<b>滚轮缩放、拖拽平移</b>；生成参数请回「3D 投影 2D」页调整。改动实时保存并用于导出。</p>
+      <div class="btns" style="margin-top:2px">
+        <button class="btn secondary" id="meRefresh">刷新预览</button>
+        <button class="toolbtn" id="meZoomOut">－</button>
+        <button class="toolbtn" id="meZoomFit">适应窗口</button>
+        <button class="toolbtn" id="meZoomIn">＋</button>
+        <span id="meZoomLabel" style="align-self:center;color:var(--dim);font-size:12px">100%</span>
+      </div>
+      <div class="tip">地图已显示在中间窗口：滚轮缩放、拖拽平移，激活编辑工具后直接绘制。</div>
+      <div class="btns" style="margin-top:6px">
+        <button class="toolbtn" id="meErase">橡皮擦（删障碍）</button>
+        <button class="toolbtn" id="mePaint">涂不可通过</button>
+        <button class="toolbtn" id="meWall">画墙</button>
+        <button class="toolbtn" id="meReset">重置编辑</button>
+      </div>
+      <div class="row">
+        <div><label>墙厚 (格)</label><input id="meWallW" type="number" step="1" value="3"></div>
+        <div><label>笔刷大小 (格)</label><input id="meBrush" type="number" step="1" value="2"></div>
+      </div>
+      <div id="exPreviewStats" style="font-size:11.5px;color:var(--dim);margin-top:6px;line-height:1.7"></div>
+      <div class="tip" id="exPreviewTip" style="font-size:11.5px;color:var(--dim)">参数调整会自动刷新预览；地图显示在中间窗口，滚轮缩放、拖拽平移；编辑工具激活后左键绘制，松手自动保存</div>
+    </div>
+    <div class="card hidden" id="card-export">
+      <h3>投影 2D · 导出地图包</h3>
+      <div class="row">
+        <div><label>map_id</label><input id="exId" value="field_a"></div>
+        <div><label>版本</label><input id="exVer" value="v1"></div>
+      </div>
+      <div class="tip">分辨率 / 视界 / 障碍高度 / Z 截取 / 地图优化 / 手绘编辑 请到顶部「2D 地图编辑」页调整（与导出共用同一参数与编辑层）。</div>
+      <label><input type="checkbox" id="exBbs" checked style="width:auto"> 同时生成 BBS 重定位资产</label>
+      <div class="btns">
+        <button class="btn" id="exGo">导出</button>
+      </div>
+      <label style="margin-top:10px;display:block">3D 点云导出（当前编辑结果，.pcd）</label>
+      <div class="row">
+        <div><label>导出路径（服务器，留空=~/3d2dmapmaker_exports/）</label><input id="exPcdPath" type="text" placeholder="~/exports/scan-edit.pcd"></div>
+      </div>
+      <div class="btns"><button class="btn secondary" id="exPcdGo">导出 3D 点云</button></div>
+      <div class="kv hidden" id="exPcdResult"><span>已导出</span><b id="exPcdInfo"></b></div>
+      <div id="exResult" class="hidden">
+        <div class="kv" style="margin-top:10px"><span>校验结果</span><b id="exStatus"></b></div>
+        <div id="exChecks"></div>
+        <img id="preview">
+        <div class="kv" id="exFiles"></div>
+        <details><summary>方法与参数 (processing_parameters.yaml)</summary><pre id="exParamsPro"></pre></details>
+        <details><summary>metadata.yaml</summary><pre id="exMeta"></pre></details>
+      </div>
+    </div>
+    <div class="card hidden" id="card-bbs">
+      <h3>BBS 后处理管线（重定位资产）</h3>
+      <p>对已导出的地图包重跑/调参生成 BBS 重定位资产（0.5m 降采样 + 分块体素图 + polar context 描述子库），完成后自动重新校验、双端比对并给出<b>质量评价</b>。先选预设，再按需微调参数。</p>
+      <div class="row">
+        <div><label>参数预设</label>
+          <select id="bbPreset">
+            <option value="default" selected>默认（通用）</option>
+            <option value="sparse_grove">稀疏树林 · 20/10 · 40m · 20×60</option>
+            <option value="dense_orchard">茂密果园 · 15/7.5 · 30m · 16×48</option>
+            <option value="urban">建筑区 · 25/12.5 · 50m · 24×72</option>
+            <option value="large_field">大场地 · 30/15 · 50m · r30</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div><label>切片尺寸 (m)</label><input id="bbTile" type="number" step="1" value="20"></div>
+        <div><label>切片步长 (m)</label><input id="bbStride" type="number" step="1" value="10"></div>
+        <div><label>体素块尺寸 (m)</label><input id="bbBlock" type="number" step="1" value="40"></div>
+      </div>
+      <div class="row">
+        <div><label>描述子环数</label><input id="bbRings" type="number" step="1" value="20"></div>
+        <div><label>扇区数</label><input id="bbSectors" type="number" step="1" value="60"></div>
+        <div><label>最大半径 (m)</label><input id="bbRadius" type="number" step="1" value="20"></div>
+      </div>
+      <div class="btns"><button class="btn" id="bbGo">生成 / 重建 BBS 资产</button></div>
+      <div id="bbResult" class="hidden" style="margin-top:10px">
+        <div class="kv"><span>体素块 / 关键帧</span><b id="bbStats"></b></div>
+        <div class="kv"><span>降采样点数</span><b id="bbPoints"></b></div>
+        <div class="kv"><span>校验 / 双端比对</span><b id="bbCheck"></b></div>
+        <div class="kv"><span>质量评分</span><b id="bbGrade"></b></div>
+        <div id="bbQuality" style="font-size:11.5px;color:var(--dim);margin-top:6px;line-height:1.7"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>状态</h3>
+      <div id="status">就绪</div>
+      <div id="paramDef" class="meta" style="margin-top:8px"></div>
+    </div>
+  </aside>
+</main>
+<footer>
+  <span id="stPoints">点数 —</span><span id="stSel">选区 —</span><span id="stView">视图：左键旋转 · 右键平移 · 滚轮缩放</span>
+</footer>
+<input type="file" id="file" accept=".pcd" class="hidden">
+
+<script src="/static/vendor/three.min.js"></script>
+<script>
+let sid=null, bounds=null, tool='none';
+let positions=null, basePositions=null, classArr=null, nPts=0;
+let showGround=true, showNon=true, showCanopy=true;
+let selCorners=null, selPositions=null, selCount=0;
+let shapeMode='rect', lassoPoints=[], lassoWorld=[], selMask=null;
+const lassocv=document.getElementById('lassocv'), lassoctx=lassocv.getContext('2d');
+
+const viewport=document.getElementById('viewport'), selrect=document.getElementById('selrect'),
+      statusEl=document.getElementById('status'), vhint=document.getElementById('vhint'),
+      stPoints=document.getElementById('stPoints'), stSel=document.getElementById('stSel');
+
+// ---------- three.js bootstrap ----------
+let renderer,scene,camera,pointsObj,selObj,colorAttr,material;
+const target=new THREE.Vector3(), up=new THREE.Vector3(0,0,1);
+let radius=12,theta=.8,phi=1.05,drag=null,lx=0,ly=0;
+function init(){
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(devicePixelRatio);
+  renderer.setSize(viewport.clientWidth,viewport.clientHeight);
+  renderer.setClearColor(0x11161b);
+  viewport.insertBefore(renderer.domElement,viewport.firstChild);
+  scene=new THREE.Scene();
+  scene.add(new THREE.AxesHelper(2));
+  buildReferenceFrame();
+  camera=new THREE.PerspectiveCamera(55,viewport.clientWidth/viewport.clientHeight,.05,800);
+  camera.up.copy(up);
+  bindMouse();
+  addEventListener('resize',()=>{renderer.setSize(viewport.clientWidth,viewport.clientHeight);camera.aspect=viewport.clientWidth/viewport.clientHeight;updateCam();resizeLasso();});
+  resizeLasso();
+  (function loop(){requestAnimationFrame(loop);renderer.render(scene,camera);})();
+  updateCam();
+}
+function updateCam(){
+  const sp=Math.sin(phi);
+  camera.position.set(target.x+radius*sp*Math.cos(theta),target.y+radius*sp*Math.sin(theta),target.z+radius*Math.cos(phi));
+  camera.up.copy(up);camera.lookAt(target);
+}
+// ---------- reference frame: transparent planes & grid at world origin ----------
+let refGridObj=null,refPlanes={},refRoot=null;
+function buildReferenceFrame(){
+  refRoot=new THREE.Group();
+  scene.add(refRoot);
+  refRoot.add(new THREE.AxesHelper(2));
+  refGridObj=new THREE.GridHelper(100,100,0x3b82f6,0x2b3340);
+  refGridObj.visible=false;
+  refRoot.add(refGridObj);
+  const mk=(color,euler)=>{
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(100,100),
+      new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.10,side:THREE.DoubleSide,depthWrite:false}));
+    m.rotation.copy(euler);m.visible=false;refRoot.add(m);return m;
+  };
+  refPlanes.xy=mk(0x3b82f6,new THREE.Euler(0,0,0));            // horizontal z=0
+  refPlanes.xz=mk(0xe8a13c,new THREE.Euler(Math.PI/2,0,0));    // vertical y=0
+  refPlanes.yz=mk(0x4cc977,new THREE.Euler(0,Math.PI/2,0));    // vertical x=0
+  const facing=mk(0xb57cf2,new THREE.Euler(0,0,0));
+  facing.rotation.order='ZXY';
+  facing.rotation.set(Math.PI/2,0,0);
+  refPlanes.facing=facing;
+}
+function toggleRef(btnId,getObj){
+  const btn=document.getElementById(btnId);
+  btn.onclick=()=>{
+    const obj=getObj();if(!obj)return;
+    obj.visible=!obj.visible;
+    btn.style.background=obj.visible?'#26436b':'';
+    btn.style.color=obj.visible?'#fff':'';
+    if(btnId==='refFacing'&&obj.visible)syncFacingPlane();
+  };
+}
+function syncFacingPlane(){
+  if(!refPlanes.facing)return;
+  const yaw=THREE.MathUtils.degToRad(+document.getElementById('ogYaw').value||0);
+  refPlanes.facing.rotation.set(Math.PI/2,0,-yaw);
+}
+toggleRef('refGrid',()=>refGridObj);
+toggleRef('refXY',()=>refPlanes.xy);
+toggleRef('refXZ',()=>refPlanes.xz);
+toggleRef('refYZ',()=>refPlanes.yz);
+toggleRef('refFacing',()=>refPlanes.facing);
+// ---------- mouse: orbit always, left-drag = selection when tool active ----------
+function bindMouse(){
+  const el=renderer.domElement;
+  el.addEventListener('contextmenu',e=>e.preventDefault());
+  el.addEventListener('mousedown',e=>{
+    if(tool==='select'){
+      if(e.button===0&&!e.altKey&&!e.shiftKey){
+        if(shapeMode==='lasso'){addLassoPoint(e);return;}
+        if(shapeMode==='cylinder'){pickCylinder(e);return;}
+        if(shapeMode==='cluster'){clusterPick(e);return;}
+        startSelRect(e);return;
+      }
+      if(e.button===2&&!e.shiftKey){drag={rot:true};lx=e.clientX;ly=e.clientY;return;}
+      if(e.button===1||(e.button===2&&e.shiftKey)){e.preventDefault();drag={pan:true};lx=e.clientX;ly=e.clientY;return;}
+    }
+    drag={btn:e.button};lx=e.clientX;ly=e.clientY;
+    if(e.button===1)e.preventDefault();
+  });
+  el.addEventListener('dblclick',e=>{if(tool==='select'&&shapeMode==='lasso'){closeLasso();}});
+  addEventListener('keydown',e=>{if(e.key==='Escape'){cancelLasso();}});
+  addEventListener('mousemove',e=>{
+    if(drag&&drag.box){moveSelRect(e);return;}
+    if(!drag)return;
+    const dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;
+    if(drag.rot||drag.btn===0){theta-=dx*.008;phi=Math.min(Math.PI*.95,Math.max(.05,phi-dy*.008));updateCam();}
+    else if(drag.pan||drag.btn===1||drag.btn===2){
+      const right=new THREE.Vector3().setFromMatrixColumn(camera.matrix,0);
+      const uph=new THREE.Vector3().setFromMatrixColumn(camera.matrix,1);
+      const k=radius*.0012;
+      target.addScaledVector(right,-dx*k);target.addScaledVector(uph,dy*k);updateCam();
+    }
+  });
+  addEventListener('mouseup',e=>{
+    if(drag&&drag.box){endSelRect(e);return;}
+    drag=null;
+  });
+  el.addEventListener('wheel',e=>{e.preventDefault();radius=Math.max(.4,radius*(1+Math.sign(e.deltaY)*.1));updateCam();},{passive:false});
+}
+// ---------- frustum selection (no camera switching) ----------
+let rectStart=null;
+function startSelRect(e){drag={box:true};rectStart={x:e.clientX,y:e.clientY};
+  const r=viewport.getBoundingClientRect();
+  Object.assign(selrect.style,{display:'block',left:(rectStart.x-r.left)+'px',top:(rectStart.y-r.top)+'px',width:'0px',height:'0px'});}
+function moveSelRect(e){
+  const r=viewport.getBoundingClientRect();
+  const x=Math.min(rectStart.x,e.clientX),y=Math.min(rectStart.y,e.clientY);
+  Object.assign(selrect.style,{left:(x-r.left)+'px',top:(y-r.top)+'px',width:Math.abs(e.clientX-rectStart.x)+'px',height:Math.abs(e.clientY-rectStart.y)+'px'});
+}
+function endSelRect(e){
+  selrect.style.display='none';drag=null;
+  const x0=Math.min(rectStart.x,e.clientX),y0=Math.min(rectStart.y,e.clientY),
+        x1=Math.max(rectStart.x,e.clientX),y1=Math.max(rectStart.y,e.clientY);
+  if(x1-x0<4||y1-y0<4)return;
+  const corners=screenRectToFrustum(x0,y0,x1,y1);
+  applySelection(corners);
+}
+function screenRectToFrustum(x0,y0,x1,y1){
+  const r=viewport.getBoundingClientRect();
+  const ndc=(px,py)=>[(px-r.left)/r.width*2-1,-((py-r.top)/r.height)*2+1];
+  const corner=(nx,ny,z)=>new THREE.Vector3(nx,ny,z).unproject(camera);
+  const order=[[x0,y1],[x1,y1],[x1,y0],[x0,y0]]; // BL BR TR TL
+  const near=order.map(([px,py])=>corner(...ndc(px,py),-1));
+  const far=order.map(([px,py])=>corner(...ndc(px,py),1));
+  return [...near,...far].map(v=>[v.x,v.y,v.z]);
+}
+function frustumPlanes(corners){
+  const idx=[[0,1,2],[4,5,6],[0,1,5],[3,2,6],[0,3,7],[1,2,6]];
+  const c=corners.map(p=>new THREE.Vector3(...p));
+  const centroid=new THREE.Vector3();c.forEach(p=>centroid.add(p));centroid.multiplyScalar(1/8);
+  return idx.map(([a,b,d])=>{const pl=new THREE.Plane().setFromCoplanarPoints(c[a],c[b],c[d]);
+    if(pl.distanceToPoint(centroid)>0)pl.negate();return pl;});
+}
+function pointsInFrustum(pos,n,planes){
+  const out=new Float32Array(n*3);let k=0;
+  const v=new THREE.Vector3();
+  for(let i=0;i<n;i++){
+    v.set(pos[i*3],pos[i*3+1],pos[i*3+2]);
+    let inside=true;
+    for(const pl of planes){if(pl.distanceToPoint(v)>1e-4){inside=false;break;}}
+    if(inside){out[k*3]=v.x;out[k*3+1]=v.y;out[k*3+2]=v.z;k++;}
+  }
+  return out.slice(0,k*3);
+}
+function highlightSelected(pts){
+  selCount=pts.length/3;
+  if(selObj){scene.remove(selObj);selObj.geometry.dispose();selObj.material.dispose();}
+  if(selCount){
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.BufferAttribute(pts,3));
+    selObj=new THREE.Points(g,new THREE.PointsMaterial({color:0xff4b3e,size:.11,sizeAttenuation:true}));
+    scene.add(selObj);
+  }
+  document.getElementById('selCount').textContent=selCount.toLocaleString();
+  document.getElementById('selDelete').disabled=!selCount;
+  document.getElementById('selKeep').disabled=!selCount;
+  document.getElementById('selClear').disabled=!selCount;
+  stSel.textContent=`选区 ${selCount.toLocaleString()} 点`;
+}
+function applySelection(corners){
+  if(!positions)return;
+  selCorners=corners;
+  selMask={type:'frustum',corners};
+  highlightSelected(pointsInFrustum(positions,nPts,frustumPlanes(corners)));
+  previewSelection();
+}
+// ---------- lasso (polygon) selection ----------
+function resizeLasso(){lassocv.width=viewport.clientWidth;lassocv.height=viewport.clientHeight;drawLasso();}
+function screenToWorldOnTarget(px,py){
+  const r=viewport.getBoundingClientRect();
+  const ndc=new THREE.Vector2((px-r.left)/r.width*2-1,-((py-r.top)/r.height)*2+1);
+  const ray=new THREE.Raycaster();ray.setFromCamera(ndc,camera);
+  const plane=new THREE.Plane(new THREE.Vector3(0,0,1),-target.z);
+  const hit=new THREE.Vector3();
+  return ray.ray.intersectPlane(plane,hit)?[hit.x,hit.y]:null;
+}
+function addLassoPoint(e){
+  if(!positions){statusEl.textContent='先加载点云';return;}
+  const r=viewport.getBoundingClientRect();
+  const w=screenToWorldOnTarget(e.clientX,e.clientY);
+  if(!w)return;
+  if(lassoPoints.length){
+    const last=lassoPoints[lassoPoints.length-1];
+    if(Math.hypot(e.clientX-r.left-last.x,e.clientY-r.top-last.y)<6)return;
+  }
+  lassoPoints.push({x:e.clientX-r.left,y:e.clientY-r.top});
+  lassoWorld.push(w);
+  drawLasso();
+  if(lassoPoints.length>2){
+    const n=pointsInPolygonJS(positions,nPts,lassoWorld).length/3;
+    document.getElementById('selPreview').textContent=
+      `实时预览（预览点云）：约 ${n.toLocaleString()} 点 · 闭合后服务端全量预演`;
+  }
+  if(lassoPoints.length>2){
+    const f=lassoPoints[0];
+    if(Math.hypot(e.clientX-r.left-f.x,e.clientY-r.top-f.y)<10)closeLasso();
+  }
+  statusEl.textContent='套索：继续单击加点，双击或点回起点闭合 (Esc 取消)';
+}
+function drawLasso(){
+  lassoctx.clearRect(0,0,lassocv.width,lassocv.height);
+  if(!lassoPoints.length)return;
+  lassoctx.strokeStyle='#3b82f6';lassoctx.lineWidth=1.6;lassoctx.setLineDash([5,4]);
+  lassoctx.beginPath();
+  lassoctx.moveTo(lassoPoints[0].x,lassoPoints[0].y);
+  for(const p of lassoPoints.slice(1))lassoctx.lineTo(p.x,p.y);
+  lassoctx.stroke();lassoctx.setLineDash([]);
+  lassoctx.fillStyle='#3b82f6';
+  for(const p of lassoPoints){lassoctx.beginPath();lassoctx.arc(p.x,p.y,2.6,0,7);lassoctx.fill();}
+}
+function cancelLasso(){lassoPoints=[];lassoWorld=[];drawLasso();}
+function closeLasso(){
+  if(lassoWorld.length<3){cancelLasso();return;}
+  selMask={type:'polygon',points:lassoWorld.slice(),zmin:bounds.min[2]-1,zmax:bounds.max[2]+1};
+  const pts=pointsInPolygonJS(positions,nPts,lassoWorld);
+  cancelLasso();
+  highlightSelected(pts);
+  previewSelection();
+  statusEl.textContent='多边形选区已生成，可删除或仅保留选中点';
+}
+function pointsInPolygonJS(pos,n,poly){
+  const out=new Float32Array(n*3);let k=0;
+  for(let i=0;i<n;i++){
+    const x=pos[i*3],y=pos[i*3+1];
+    let inside=false;
+    for(let a=0,b=poly.length-1;a<poly.length;b=a++){
+      const xi=poly[a][0],yi=poly[a][1],xj=poly[b][0],yj=poly[b][1];
+      if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))inside=!inside;
+    }
+    if(inside){out[k*3]=pos[i*3];out[k*3+1]=pos[i*3+1];out[k*3+2]=pos[i*3+2];k++;}
+  }
+  return out.slice(0,k*3);
+}
+async function previewSelection(){
+  const el=document.getElementById('selPreview');
+  if(!selMask){el.textContent='—';return;}
+  el.textContent='预演中…';
+  try{
+    const d=await post(`/api/session/${sid}/delete/preview`,{masks:[selMask]});
+    const k=await post(`/api/session/${sid}/delete/preview`,{masks:[{...selMask,mode:'keep'}]});
+    el.textContent=`删除 ${d.would_remove.toLocaleString()} 点 · 仅保留将删除 ${k.would_remove.toLocaleString()} 点`;
+  }catch(e){el.textContent='预演失败: '+e.message;}
+}
+// ---------- cylinder pick & z-band selection ----------
+function pickCylinder(e){
+  if(!positions){statusEl.textContent='先加载点云';return;}
+  const w=screenToWorldOnTarget(e.clientX,e.clientY);
+  if(!w){return;}
+  const r=Math.max(0.2,+document.getElementById('cylR').value||1.5);
+  selMask={type:'cylinder',center:w,radius:r,zmin:bounds.min[2]-1,zmax:bounds.max[2]+1};
+  const pts=pointsInCylinderJS(positions,nPts,w,r);
+  highlightSelected(pts);
+  previewSelection();
+  statusEl.textContent=`圆柱选区：中心(${w[0].toFixed(1)},${w[1].toFixed(1)}) 半径 ${r}m`;
+}
+function pointsInCylinderJS(pos,n,c,r){
+  const out=new Float32Array(n*3);let k=0;
+  for(let i=0;i<n;i++){
+    const dx=pos[i*3]-c[0],dy=pos[i*3+1]-c[1];
+    if(dx*dx+dy*dy<=r*r){out[k*3]=pos[i*3];out[k*3+1]=pos[i*3+1];out[k*3+2]=pos[i*3+2];k++;}
+  }
+  return out.slice(0,k*3);
+}
+// ---------- cluster pick & delete ----------
+let pendingCluster=null;
+function pointsInSphereJS(pos,n,c,r){
+  const out=new Float32Array(n*3);let k=0;
+  for(let i=0;i<n;i++){
+    const dx=pos[i*3]-c.x,dy=pos[i*3+1]-c.y,dz=pos[i*3+2]-c.z;
+    if(dx*dx+dy*dy+dz*dz<=r*r){out[k*3]=pos[i*3];out[k*3+1]=pos[i*3+1];out[k*3+2]=pos[i*3+2];k++;}
+  }
+  return out.slice(0,k*3);
+}
+async function clusterPick(e){
+  if(!positions||!nPts){statusEl.textContent='先加载点云';return;}
+  const rect=renderer.domElement.getBoundingClientRect();
+  const ndc=new THREE.Vector2(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
+  const rc=new THREE.Raycaster();
+  rc.params.Points.threshold=Math.max(.2,(+document.getElementById('clRadius').value||.5));
+  rc.setFromCamera(ndc,camera);
+  const hits=rc.intersectObject(pointsObj);
+  let world;
+  if(hits.length){world=[hits[0].point.x,hits[0].point.y,hits[0].point.z];}
+  else{const w=screenToWorldOnTarget(e.clientX,e.clientY);if(!w){statusEl.textContent='未拾取到点';return;}world=[w[0],w[1],target.z];}
+  const radius=+document.getElementById('clRadius').value||.5;
+  const minPts=+document.getElementById('clMin').value||20;
+  statusEl.textContent='聚类预演中…';
+  try{
+    const j=await post(`/api/session/${sid}/cluster_preview`,{point:world,radius,min_points:minPts});
+    pendingCluster={point:world,radius,min_points:minPts};
+    selMask=null;
+    highlightSelected(pointsInSphereJS(positions,nPts,{x:world[0],y:world[1],z:world[2]},radius*1.8));
+    document.getElementById('selPreview').textContent=
+      `聚类：将删除 ${j.would_remove.toLocaleString()} 点（精确）· 质心 [${j.centroid.join(', ')}]`;
+    document.getElementById('selDelete').disabled=false;
+    document.getElementById('selClear').disabled=false;
+    statusEl.textContent=`聚类选中 ${j.would_remove.toLocaleString()} 点，点「删除选中点」执行`;
+  }catch(err){statusEl.textContent='聚类失败: '+err.message;}
+}
+function selectZBand(){
+  if(!positions){statusEl.textContent='先加载点云';return;}
+  const zlo=document.getElementById('zbLo').value!==''?+document.getElementById('zbLo').value:bounds.min[2]-1;
+  const zhi=document.getElementById('zbHi').value!==''?+document.getElementById('zbHi').value:bounds.max[2]+1;
+  selMask={type:'box',min:[bounds.min[0]-1,bounds.min[1]-1,zlo],max:[bounds.max[0]+1,bounds.max[1]+1,zhi]};
+  const out=new Float32Array(nPts*3);let k=0;
+  for(let i=0;i<nPts;i++){
+    const z=positions[i*3+2];
+    if(z>=zlo&&z<=zhi){out[k*3]=positions[i*3];out[k*3+1]=positions[i*3+1];out[k*3+2]=z;k++;}
+  }
+  highlightSelected(out.slice(0,k*3));
+  previewSelection();
+  statusEl.textContent=`高度层选区：z ∈ [${zlo}, ${zhi}]`;
+}
+// ---------- origin live preview (not applied until confirm) ----------
+let previewOn=false;
+function originMatrix(){
+  const x0=+document.getElementById('ogX').value||0, y0=+document.getElementById('ogY').value||0;
+  const z0=+document.getElementById('ogZ').value||0;
+  const yaw=THREE.MathUtils.degToRad(+(document.getElementById('ogYaw').value)||0);
+  const pitch=THREE.MathUtils.degToRad(+(document.getElementById('ogPitch').value)||0);
+  const roll=THREE.MathUtils.degToRad(+(document.getElementById('ogRoll').value)||0);
+  const R=new THREE.Matrix4().makeRotationZ(-yaw)
+    .multiply(new THREE.Matrix4().makeRotationX(roll))
+    .multiply(new THREE.Matrix4().makeRotationY(pitch));
+  const t=new THREE.Vector3(x0,y0,z0).applyMatrix4(R).negate();
+  const M=R.clone().setPosition(t);
+  return M;
+}
+// single source of truth: preview uses the exact matrix session.origin() will apply
+let backendOriginM=null, originPreviewTimer=null;
+function originPayload(){
+  return {x:+document.getElementById('ogX').value||0,
+          y:+document.getElementById('ogY').value||0,
+          z:+document.getElementById('ogZ').value||0,
+          yaw_deg:+document.getElementById('ogYaw').value||0,
+          roll_deg:+document.getElementById('ogRoll').value||0,
+          pitch_deg:+document.getElementById('ogPitch').value||0};
+}
+function scheduleOriginPreview(){
+  if(!sid)return;
+  clearTimeout(originPreviewTimer);
+  originPreviewTimer=setTimeout(async()=>{
+    try{
+      const j=await post(`/api/session/${sid}/origin_matrix`,originPayload());
+      backendOriginM=new THREE.Matrix4().fromArray(j.matrix);
+    }catch(e){backendOriginM=null;}
+    previewOrigin();
+  },120);
+}
+function previewOrigin(){
+  syncFacingPlane();
+  if(!pointsObj||!basePositions){return;}
+  const M=(backendOriginM||originMatrix()).clone();
+  const attr=pointsObj.geometry.getAttribute('position');
+  const v=new THREE.Vector3();
+  for(let i=0;i<nPts;i++){
+    v.set(basePositions[i*3],basePositions[i*3+1],basePositions[i*3+2]).applyMatrix4(M);
+    attr.array[i*3]=v.x;attr.array[i*3+1]=v.y;attr.array[i*3+2]=v.z;
+  }
+  attr.needsUpdate=true;
+  previewOn=true;
+  document.getElementById('ogPreview').textContent='预览中（未提交）';
+}
+function restorePreview(){
+  if(!pointsObj||!basePositions){return;}
+  const attr=pointsObj.geometry.getAttribute('position');
+  attr.array.set(basePositions);
+  attr.needsUpdate=true;
+  previewOn=false;
+  document.getElementById('ogPreview').textContent='—';
+}
+function clearSelection(){
+  selCorners=null;selCount=0;selMask=null;pendingCluster=null;
+  cancelLasso();
+  if(selObj){scene.remove(selObj);selObj.geometry.dispose();selObj.material.dispose();selObj=null;}
+  document.getElementById('selCount').textContent='0';
+  document.getElementById('selPreview').textContent='—';
+  document.getElementById('selDelete').disabled=true;
+  document.getElementById('selKeep').disabled=true;
+  document.getElementById('selClear').disabled=true;
+  stSel.textContent='选区 —';
+}
+// ---------- cloud rendering ----------
+const CLIP_ABOVE=[1.0,0.28,0.22];   // points above an active clip height (will be cut)
+const CLIP_BELOW=[0.35,0.45,1.0];   // points below the z-clip lower bound
+function clipColorFor(z){
+  if(typeof tcPlaneZ!=='undefined'&&tcPlaneZ!==null&&z>tcPlaneZ) return CLIP_ABOVE;
+  if(typeof exRangeZ!=='undefined'&&exRangeZ){
+    if(z>exRangeZ[1]) return CLIP_ABOVE;
+    if(z<exRangeZ[0]) return CLIP_BELOW;
+  }
+  return null;
+}
+function colorFor(i){
+  let base=null;
+  if(classArr){
+    const c=classArr[i];
+    if(c===0){if(!showGround)return null;base=[.30,.79,.47];}
+    else if(c===2){if(!showCanopy)return null;base=[.71,.49,.95];}
+    else if(c===1){if(!showNon)return null;base=heightColor(i);}
+  }
+  if(!base)base=heightColor(i);
+  return clipColorFor(positions[i*3+2])||base;
+}
+function heightColor(i){
+  const z=positions[i*3+2];
+  const zmin=bounds?bounds.min[2]:-1, zmax=bounds?bounds.max[2]:1;
+  const h=Math.min(1,Math.max(0,(z-zmin)/Math.max(1e-6,zmax-zmin)));
+  return [Math.min(1,.25+h*1.2),Math.min(1,.45+h*.9),Math.max(.15,1-h*1.1)];
+}
+function rebuildColors(){
+  if(!positions||!colorAttr)return;
+  for(let i=0;i<nPts;i++){
+    const c=colorFor(i);
+    const o=i*3;
+    if(c){colorAttr.array[o]=c[0];colorAttr.array[o+1]=c[1];colorAttr.array[o+2]=c[2];}
+    else{colorAttr.array[o]=.12;colorAttr.array[o+1]=.13;colorAttr.array[o+2]=.15;} // hidden -> bg
+  }
+  colorAttr.needsUpdate=true;
+}
+async function loadPoints(){
+  const res=await fetch(`/api/session/${sid}/points`);
+  const buf=await res.arrayBuffer();
+  nPts=+res.headers.get('X-Point-Count');
+  const hasCls=res.headers.get('X-Has-Class')==='1';
+  positions=new Float32Array(buf,0,nPts*3);
+  basePositions=positions.slice();
+  classArr=hasCls?new Uint8Array(buf,nPts*12,nPts):null;
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(positions.slice(),3));
+  colorAttr=new THREE.BufferAttribute(new Float32Array(nPts*3),3);
+  geo.setAttribute('color',colorAttr);
+  material=new THREE.PointsMaterial({size:.085,vertexColors:true,sizeAttenuation:true});
+  if(pointsObj){scene.remove(pointsObj);pointsObj.geometry.dispose();pointsObj.material.dispose();}
+  pointsObj=new THREE.Points(geo,material);
+  scene.add(pointsObj);
+  if(!bounds) fitView();
+  clearSelection();
+  rebuildColors();
+  try{updateClipPlanes();}catch(_){}
+  if(typeof exPreviewVisible==='function'&&exPreviewVisible()) scheduleExPreview(700);
+}
+function fitView(){
+  if(!positions)return;
+  let mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
+  for(let i=0;i<nPts;i++)for(let a=0;a<3;a++){
+    const v=positions[i*3+a];if(v<mn[a])mn[a]=v;if(v>mx[a])mx[a]=v;}
+  bounds={min:mn,max:mx};
+  target.set((mn[0]+mx[0])/2,(mn[1]+mx[1])/2,(mn[2]+mx[2])/2);
+  radius=Math.max(2,Math.hypot(mx[0]-mn[0],mx[1]-mn[1])*1.05);
+  updateCam();
+}
+// ---------- state refresh ----------
+async function refresh(){
+  const st=await (await fetch(`/api/session/${sid}/state`)).json();
+  document.getElementById('cloudName').textContent=st.name;
+  const g=st.ground;
+  document.getElementById('cloudMeta').innerHTML=
+    `当前 ${st.points.toLocaleString()} / 原始 ${st.points_total.toLocaleString()} 点<br>预览 ${st.preview_points.toLocaleString()} 点`+
+    (g?`<br>地面 ${g.ground.toLocaleString()} · 非地面 ${g.non_ground.toLocaleString()}`:'');
+  stPoints.textContent=`点数 ${st.points.toLocaleString()}`;
+  document.getElementById('btnUndo').disabled=!st.can_undo;
+  document.querySelectorAll('.tool').forEach(b=>b.disabled=false);
+  const layerSec=document.getElementById('layerSec');
+  const hasGround=!!g, hasCanopy=!!st.canopy, hasTopCut=!!st.top_cut;
+  layerSec.classList.toggle('hidden',!hasGround&&!hasCanopy&&!hasTopCut);
+  document.getElementById('rowCanopy').classList.toggle('hidden',!hasCanopy);
+  document.getElementById('canopyHint').classList.toggle('hidden',!hasCanopy);
+  document.getElementById('rowTopCut').classList.toggle('hidden',!hasTopCut);
+  if(hasTopCut)document.getElementById('nTopCut').textContent=`(${st.top_cut.removed.toLocaleString()} 点)`;
+  if(g){document.getElementById('nGround').textContent=`(${g.ground.toLocaleString()})`;
+        document.getElementById('nNon').textContent=`(${g.non_ground.toLocaleString()})`;}
+  if(hasCanopy){document.getElementById('nCanopy').textContent=`(${st.canopy.canopy.toLocaleString()})`;}
+  document.getElementById('ogInfo').textContent=st.corrections.length?
+    st.corrections.map(c=>`(${c.x},${c.y},${c.z??0},${c.yaw_deg}°,p${c.pitch_deg??0},r${c.roll_deg??0})`).join(' + '):'无';
+  document.getElementById('hist').innerHTML=st.history.map(h=>{
+    const d=Object.fromEntries(Object.entries(h).filter(([k])=>!['op','at'].includes(k)));
+    const txt=Object.entries(d).map(([k,v])=>`${k}=${v}`).join(' ');
+    return `<div>${h.at} ${h.op} ${txt}</div>`;}).join('');
+  if(st.export) renderExport(st.export);
+  return st;
+}
+function renderExport(ex){
+  document.getElementById('exResult').classList.remove('hidden');
+  const s=document.getElementById('exStatus');
+  s.textContent=ex.result;s.className=ex.result==='PASS'?'ok':'bad';
+  const cmp=ex.comparison||{};
+  let cmpHtml='';
+  if(cmp.conclusion){
+    const label=cmp.conclusion==='CONSISTENT'?`一致 ${cmp.agree} 项`:(cmp.conclusion==='ROS2_UNAVAILABLE'?'ros2 环境不可用':cmp.conclusion);
+    cmpHtml=`<div class="kv"><span>双端比对 (ros2 agt)</span><b class="${cmp.conclusion==='CONSISTENT'?'ok':''}">${label}</b></div>`;
+  }
+  let bbsHtml='';
+  if(ex.bbs){
+    bbsHtml=`<div class="kv"><span>BBS 资产</span><b>${ex.bbs.blocks} 块 / ${ex.bbs.keyframes} 关键帧 / ${ex.bbs.downsampled_points.toLocaleString()} 点</b></div>`;
+  }
+  document.getElementById('exChecks').innerHTML=cmpHtml+bbsHtml+'<table>'+Object.entries(ex.checks).map(([k,v])=>
+    `<tr><td>${k}</td><td class="${v==='PASS'?'ok':'bad'}">${v}</td><td>${ex.details[k]||''}</td></tr>`).join('')+'</table>';
+  const img=document.getElementById('preview');
+  img.src=`/files/${sid}/${ex.package_rel}/nav/preview.png?t=${Date.now()}`;
+  const links=[];
+  if(ex.obstacles)links.push(`<a href="/files/${sid}/${ex.package_rel}/${ex.obstacles}" style="color:#3b82f6">${ex.obstacles}（可导航障碍点云）</a>`);
+  if(ex.parameters)links.push(`<a href="/files/${sid}/${ex.package_rel}/${ex.parameters}" style="color:#3b82f6">${ex.parameters}</a>`);
+  document.getElementById('exFiles').innerHTML=links.length?`<span>产物</span><b>${links.join(' · ')}</b>`:'';
+  if(ex.parameters){
+    fetch(`/files/${sid}/${ex.package_rel}/${ex.parameters}`).then(r=>r.text()).then(t=>document.getElementById('exParamsPro').textContent=t);
+  }
+  fetch(`/files/${sid}/${ex.package_rel}/metadata.yaml`).then(r=>r.text()).then(t=>document.getElementById('exMeta').textContent=t);
+}
+// ---------- tool switching ----------
+function setTool(t){
+  tool=t;
+  document.querySelectorAll('.tool').forEach(b=>b.classList.toggle('active',b.dataset.tool===t));
+  ['none','denoise','ground','select','origin','project','mapedit','export','bbs'].forEach(k=>
+    document.getElementById('card-'+k).classList.toggle('hidden',k!==t));
+  const me=document.getElementById('mapEditor');
+  if(me)me.classList.toggle('hidden',t!=='mapedit');
+  const meEmptyEl=document.getElementById('meEmpty');
+  if(meEmptyEl&&t==='mapedit')meEmptyEl.classList.toggle('hidden',!!lastPreviewStats);
+  if(t==='mapedit'&&lastPreviewStats)setTimeout(()=>{try{meFit();}catch(_){}} ,60);
+  const defs={
+    ground:'参数定义：<br>· 谷点 bin：地面高度直方图分箱宽度（m）<br>· 谷点搜索下限/上限：树干-树冠分界高度的搜索区间（m）<br>· 冠幅突增阈值：冠层半径突增判定的最小值（m）<br>· 冠幅增长倍数：冠层半径 ≥ 树干半径 × 该倍数 判为树冠<br>· 聚类体素：单株树连通聚类的体素尺寸（m）',
+    project:'参数定义：<br>· 分辨率：每格边长（m）<br>· 视界补全：interior 填补扫描内部空洞<br>· 障碍最小高度：低于此高度的非地面点不计为障碍<br>· Z 截取：仅该高度区间参与投影<br>· 开/闭运算：去散点/填缝的核半径（格）<br>· 最小障碍簇：小于该格数的障碍簇剔除<br>· 膨胀：障碍外扩半径（m）',
+    select:'参数定义：<br>· 圆柱半径：以点击位置为中心的水平圈选半径（m）<br>· 聚类半径：同簇点最大连通距离（m）<br>· 最小簇点数：小于该点数的簇忽略',
+  };
+  const pd=document.getElementById('paramDef');
+  if(pd)pd.innerHTML=defs[t]||'';
+  vhint.textContent=t==='select'
+    ?'删除选区：左键拖矩形选择 · 右键平移 · 滚轮缩放（视角保持不变）'
+    :'左键旋转 · 右键平移 · 滚轮缩放';
+  if(t!=='select') clearSelection();
+}
+document.querySelectorAll('.tool').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
+// ---------- tool actions ----------
+async function post(url,body){
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+  const j=await r.json();
+  if(!r.ok)throw new Error(j.detail||r.statusText);
+  return j;
+}
+document.getElementById('btnDemo').onclick=async()=>{
+  statusEl.textContent='生成演示场景…';
+  const r=await fetch('/api/session/demo',{method:'POST'});sid=(await r.json()).sid;
+  document.getElementById('empty').style.display='none';
+  await loadPoints();fitView();await refresh();statusEl.textContent='演示场景已加载，可开始处理';setTool('none');
+};
+document.getElementById('btnOpen').onclick=()=>document.getElementById('file').click();
+document.getElementById('file').onchange=async()=>{
+  const f=document.getElementById('file').files[0];if(!f)return;
+  statusEl.textContent='上传中…';
+  const fd=new FormData();fd.append('file',f);
+  const r=await fetch('/api/session',{method:'POST',body:fd});const j=await r.json();
+  if(!r.ok){statusEl.textContent='失败: '+(j.detail||r.statusText);return;}
+  sid=j.sid;document.getElementById('empty').style.display='none';
+  await loadPoints();fitView();await refresh();statusEl.textContent='已加载 '+f.name;setTool('none');
+};
+document.getElementById('btnUndo').onclick=async()=>{
+  try{await post(`/api/session/${sid}/undo`);await loadPoints();await refresh();statusEl.textContent='已撤销上一步';}
+  catch(e){statusEl.textContent='撤销失败: '+e.message;}
+};
+document.getElementById('dnGo').onclick=async()=>{
+  try{const j=await post(`/api/session/${sid}/denoise`,{k:+dnK.value,std_ratio:+dnStd.value});
+    await loadPoints();await refresh();statusEl.textContent=`去噪完成，移除 ${j.removed.toLocaleString()} 点`;}
+  catch(e){statusEl.textContent='失败: '+e.message;}
+};
+document.getElementById('grGo').onclick=async()=>{
+  try{const j=await post(`/api/session/${sid}/ground`,{cell:+grCell.value,thickness:+grTh.value,mode:grMode.value});
+    await loadPoints();await refresh();statusEl.textContent=`地面分离完成（${grMode.value}）：地面 ${j.ground.toLocaleString()} 点`;}
+  catch(e){statusEl.textContent='失败: '+e.message;}
+};
+document.getElementById('tcMethod').onchange=e=>{
+  document.getElementById('suspendRow').classList.toggle('hidden',e.target.value!=='suspend');
+};
+document.getElementById('tcGo').onclick=async()=>{
+  const method=document.getElementById('tcMethod').value;
+  try{
+    const payload={method, terrain_cell:Math.max(+grCell.value,2)};
+    if(method==='suspend'){
+      payload.min_height=+document.getElementById('tcMinH').value||1.5;
+      payload.support_radius=+document.getElementById('tcSupR').value||0.6;
+      payload.support_depth=+document.getElementById('tcSupD').value||2.0;
+      payload.min_support=+document.getElementById('tcSupN').value||30;
+    }else{
+      payload.max_rel_z=+tcZ.value;
+    }
+    const j=await post(`/api/session/${sid}/top_cut`,payload);
+    await loadPoints();await refresh();
+    statusEl.textContent=method==='suspend'
+      ?`悬空支撑裁切：候选 ${j.candidates.toLocaleString()} 点，删除悬空 ${j.removed.toLocaleString()}，保留有支撑高点 ${j.kept_supported.toLocaleString()}`
+      :`顶部遮挡去除：删除 ${j.removed.toLocaleString()} 点（相对地面 >${tcZ.value}m）`;
+  }catch(e){statusEl.textContent='失败: '+e.message;}
+};
+document.getElementById('selDemo').onclick=()=>{
+  if(!positions){statusEl.textContent='先加载点云';return;}
+  const zt=Math.max(bounds.max[2]-1.5,bounds.min[2]+.5);
+  const corners=[
+    [bounds.min[0],bounds.min[1],zt],[bounds.max[0],bounds.min[1],zt],
+    [bounds.max[0],bounds.max[1],zt],[bounds.min[0],bounds.max[1],zt],
+    [bounds.min[0],bounds.min[1],bounds.max[2]+1],[bounds.max[0],bounds.min[1],bounds.max[2]+1],
+    [bounds.max[0],bounds.max[1],bounds.max[2]+1],[bounds.min[0],bounds.max[1],bounds.max[2]+1]];
+  applySelection(corners);
+  statusEl.textContent='已生成示例选区（z 顶部 1.5m 内的杂点）';
+};
+document.getElementById('shapeRect').onclick=()=>{shapeMode='rect';cancelLasso();statusEl.textContent='选区形状：矩形（视锥）';};
+document.getElementById('shapeLasso').onclick=()=>{shapeMode='lasso';statusEl.textContent='选区形状：多边形套索（单击加点，双击闭合，Esc 取消）';};
+document.getElementById('shapeCylinder').onclick=()=>{shapeMode='cylinder';cancelLasso();statusEl.textContent='选区形状：圆柱（单击点云位置，按半径圈选）';};
+document.getElementById('shapeCluster').onclick=()=>{shapeMode='cluster';cancelLasso();statusEl.textContent='选区形状：聚类（单击一处点，按聚类半径整簇选中，参数可调）';};
+document.getElementById('zbGo').onclick=selectZBand;
+document.getElementById('cpGo').onclick=async()=>{
+  try{
+    const j=await post(`/api/session/${sid}/canopy`,{
+      cluster_voxel:+document.getElementById('cpVox').value||0.35,
+      default_split:+document.getElementById('tcZ').value||2.5,
+      method:document.getElementById('cpMethod').value,
+      bin_m:+document.getElementById('cpBin').value||0.25,
+      search_lo:+document.getElementById('cpLo').value||0.8,
+      search_hi:+document.getElementById('cpHi').value||3.5,
+      min_radius:+document.getElementById('cpMinR').value||0.8,
+      growth:+document.getElementById('cpGrowth').value||2.5,
+      action:'mark'});
+    await loadPoints();await refresh();
+    statusEl.textContent=`冠层分离完成（${document.getElementById('cpMethod').value}）：${j.clusters} 株，已标记冠层 ${j.marked.toLocaleString()} 点（左侧图层可显示/隐藏/删除）`;
+  }catch(e){statusEl.textContent='失败: '+e.message;}
+};
+document.getElementById('delCanopy').onclick=async()=>{
+  try{const j=await post(`/api/session/${sid}/delete_class`,{cls:'canopy'});
+    await loadPoints();await refresh();statusEl.textContent=`已删除冠层图层 ${j.removed.toLocaleString()} 点`;}
+  catch(e){statusEl.textContent='失败: '+e.message;}
+};
+document.getElementById('delGround').onclick=async()=>{
+  try{const j=await post(`/api/session/${sid}/delete_class`,{cls:'ground'});
+    await loadPoints();await refresh();statusEl.textContent=`已删除地面图层 ${j.removed.toLocaleString()} 点`;}
+  catch(e){statusEl.textContent='失败: '+e.message;}
+};
+document.getElementById('delNon').onclick=async()=>{
+  try{const j=await post(`/api/session/${sid}/delete_class`,{cls:'non_ground'});
+    await loadPoints();await refresh();statusEl.textContent=`已删除非地面图层 ${j.removed.toLocaleString()} 点`;}
+  catch(e){statusEl.textContent='失败: '+e.message;}
+};
+['ogX','ogY','ogZ','ogYaw','ogPitch','ogRoll'].forEach(id=>{
+  document.getElementById(id).oninput=()=>scheduleOriginPreview();
+});
+document.getElementById('ogPca').onclick=async()=>{
+  try{
+    const j=await post(`/api/session/${sid}/pca_suggest`);
+    document.getElementById('ogX').value=j.origin[0];
+    document.getElementById('ogY').value=j.origin[1];
+    document.getElementById('ogZ').value=j.origin[2];
+    document.getElementById('ogYaw').value=j.yaw_deg;
+    document.getElementById('ogPitch').value=j.pitch_deg;
+    document.getElementById('ogRoll').value=j.roll_deg;
+    scheduleOriginPreview();
+    statusEl.textContent=`PCA 建议：yaw ${j.yaw_deg}° · pitch ${j.pitch_deg}° · roll ${j.roll_deg}° · 原点 (${j.origin[0]}, ${j.origin[1]}, ${j.origin[2]})（红色预览，点应用生效）`;
+  }catch(e){statusEl.textContent='PCA 失败: '+e.message;}
+};
+document.getElementById('ogReset').onclick=()=>{
+  ['ogX','ogY','ogZ','ogYaw','ogPitch','ogRoll'].forEach(id=>{document.getElementById(id).value=0;});
+  backendOriginM=null;
+  restorePreview();
+  syncFacingPlane();
+  statusEl.textContent='已重置原点预览';
+};
+document.getElementById('ogGo').onclick=async()=>{
+  const payload=originPayload();
+  try{
+    await post(`/api/session/${sid}/origin`,payload);
+  }catch(e){statusEl.textContent='失败: '+e.message;return;}
+  // cancel any pending debounced preview so it cannot fire after commit
+  clearTimeout(originPreviewTimer);
+  backendOriginM=null;
+  // reset form immediately (before any await) so the UI never shows stale values
+  ['ogX','ogY','ogZ','ogYaw','ogPitch','ogRoll'].forEach(id=>{document.getElementById(id).value=0;});
+  try{restorePreview();}catch(_){}
+  await loadPoints();await refresh();
+  statusEl.textContent='修正已应用：视图与预览一致（参考基准保持世界轴，表单已归零）';
+};
+document.getElementById('selDelete').onclick=async()=>{
+  if(pendingCluster){
+    try{const j=await post(`/api/session/${sid}/cluster_delete`,pendingCluster);
+      statusEl.textContent=`已删除聚类 ${j.removed.toLocaleString()} 点`;
+      pendingCluster=null;
+      await loadPoints();await refresh();clearSelection();}
+    catch(e){statusEl.textContent='失败: '+e.message;}
+    return;
+  }
+  if(!selMask||!selCount){return;}
+  try{const j=await post(`/api/session/${sid}/delete`,{masks:[selMask]});
+    statusEl.textContent=`已删除 ${j.removed.toLocaleString()} 点`;
+    await loadPoints();await refresh();}
+  catch(e){statusEl.textContent='失败: '+e.message;}
+};
+document.getElementById('selKeep').onclick=async()=>{
+  if(!selMask||!selCount){return;}
+  try{const j=await post(`/api/session/${sid}/delete`,{masks:[{...selMask,mode:'keep'}]});
+    statusEl.textContent=`已仅保留选区：删除其余 ${j.removed.toLocaleString()} 点`;
+    await loadPoints();await refresh();}
+  catch(e){statusEl.textContent='失败: '+e.message;}
+};
+document.getElementById('selClear').onclick=()=>{clearSelection();statusEl.textContent='选区已清除';};
+document.getElementById('bbPreset').onchange=e=>{
+  const presets={
+    default:{tile:20,stride:10,block:40,rings:20,sectors:60,radius:20},
+    sparse_grove:{tile:20,stride:10,block:40,rings:20,sectors:60,radius:20},
+    dense_orchard:{tile:15,stride:7.5,block:30,rings:16,sectors:48,radius:15},
+    urban:{tile:25,stride:12.5,block:50,rings:24,sectors:72,radius:25},
+    large_field:{tile:30,stride:15,block:50,rings:20,sectors:60,radius:30}
+  };
+  const p=presets[e.target.value]||presets.default;
+  bbTile.value=p.tile;bbStride.value=p.stride;bbBlock.value=p.block;
+  bbRings.value=p.rings;bbSectors.value=p.sectors;bbRadius.value=p.radius;
+  statusEl.textContent=`已套用预设 ${e.target.value}（可继续微调）`;
+};
+document.getElementById('bbGo').onclick=async()=>{
+  if(!sid){statusEl.textContent='先加载点云并导出地图包';return;}
+  const btn=document.getElementById('bbGo');btn.disabled=true;statusEl.textContent='BBS 资产生成中…';
+  const t0=performance.now();
+  try{
+    const j=await post(`/api/session/${sid}/bbs`,{
+      tile_size:+bbTile.value,tile_stride:+bbStride.value,block_size:+bbBlock.value,
+      rings:+bbRings.value,sectors:+bbSectors.value,max_radius:+bbRadius.value});
+    document.getElementById('bbResult').classList.remove('hidden');
+    document.getElementById('bbStats').textContent=`${j.blocks} / ${j.keyframes}`;
+    document.getElementById('bbPoints').textContent=j.downsampled_points.toLocaleString();
+    const cmpOk=j.compare==='CONSISTENT';
+    document.getElementById('bbCheck').innerHTML=
+      `<span class="${j.result==='PASS'?'ok':'bad'}">${j.result}</span> · `+
+      `<span class="${cmpOk?'ok':''}">${j.compare||'—'}</span>`;
+    const q=j.quality||{};
+    if(q.grade){
+      const gcls=q.grade==='A'?'ok':(q.grade==='D'?'bad':'');
+      document.getElementById('bbGrade').innerHTML=
+        `<span class="${gcls}">${q.grade} · ${q.score}/100</span>`;
+      const m=q.metrics||{}, kd=m.keyframe_distance||{};
+      document.getElementById('bbQuality').innerHTML=
+        `覆盖率 ${(m.coverage*100).toFixed(1)}% · 关键帧半径覆盖率 ${(kd.fraction_within_radius*100).toFixed(1)}%<br>`+
+        `最近关键帧距离 p50=${kd.p50_m}m / p90=${kd.p90_m}m / max=${kd.max_m}m<br>`+
+        `描述子区分度 ${(m.descriptor_distinctiveness*100).toFixed(1)}%（越高越不易混淆）`;
+    }
+    statusEl.textContent=`BBS 资产生成完成 ${j.result}（${((performance.now()-t0)/1000).toFixed(1)}s）`;
+    await refresh();
+  }catch(e){statusEl.textContent='BBS 失败: '+e.message;}
+  finally{btn.disabled=false;}
+};
+let exPreviewTimer=null;
+function exPreviewVisible(){return !document.getElementById('exPreviewWrap').classList.contains('hidden');}
+function scheduleExPreview(delay=450){
+  if(!sid||!positions)return;
+  const tip=document.getElementById('exPreviewTip');
+  if(tip)tip.textContent='参数已变化，预览更新中…';
+  clearTimeout(exPreviewTimer);
+  exPreviewTimer=setTimeout(refreshExPreview, delay);
+}
+async function refreshExPreview(){
+  if(!sid||!positions)return;
+  const btn=document.getElementById('exPreviewBtn');
+  if(btn)btn.disabled=true;
+  statusEl.textContent='生成 2D 地图预览…';
+  const t0=performance.now();
+  try{
+    const j=await post(`/api/session/${sid}/map_preview`,{
+      resolution:+exRes.value,vision_fill:exFill.value,
+      obstacle_min_height:+exObstacle.value,
+      z_min:exZmin.value===''?null:+exZmin.value,
+      z_max:exZmax.value===''?null:+exZmax.value,
+      map_opts:{
+        opening_cells:+exOpening.value||0,closing_cells:+exClosing.value||0,
+        min_cluster_cells:+exMinCluster.value||0,inflation_m:+exInflation.value||0}});
+    document.getElementById('exPreviewWrap').classList.remove('hidden');
+    lastPreviewStats=j.stats;
+    const img=document.getElementById('exPreviewImg');
+    img.onload=()=>{
+      const cv=document.getElementById('exEditCv');
+      cv.width=img.naturalWidth;cv.height=img.naturalHeight;
+      if(img.naturalWidth>0)meFit();
+    };
+    img.src=j.preview_url+'?t='+Date.now();
+    const pi=document.getElementById('proImg');
+    if(pi){pi.src=j.preview_url+'?t='+Date.now();pi.classList.remove('hidden');}
+    const meEmptyEl=document.getElementById('meEmpty');
+    if(meEmptyEl)meEmptyEl.classList.add('hidden');
+    const s=j.stats;
+    const mo=s.map_optimize;
+    const moHtml=mo?`<br>优化：移除 ${mo.removed_cells} 格 · 膨胀 ${mo.inflated_cells} 格 · 障碍共 ${mo.obstacle_cells??'—'} 格`:'';
+    const editHtml=s.edit_cells&&(s.edit_cells.free||s.edit_cells.occ)?`<br>手绘编辑：擦除 ${s.edit_cells.free} 格 · 新增障碍 ${s.edit_cells.occ} 格`:'';
+    document.getElementById('exPreviewStats').innerHTML=
+      `栅格 ${s.grid} @ ${s.resolution}m · 原点 [${s.origin.join(', ')}]<br>`+
+      `可通行 ${s.free_pct}% · 障碍 ${s.occupied_pct}% · 未知 ${s.unknown_pct}%`+
+      (s.vision_fill&&s.vision_fill.filled_cells!==undefined?` · 视界补全 ${s.vision_fill.filled_cells} 格`:'')+moHtml+editHtml;
+    const pro=document.getElementById('proStats');
+    if(pro)pro.innerHTML=`已生成 ✓ 栅格 ${s.grid} @ ${s.resolution}m · 可通行 ${s.free_pct}% · 障碍 ${s.occupied_pct}% · 未知 ${s.unknown_pct}%`+
+      (moHtml?`<br>优化：移除 ${mo.removed_cells} 格 · 膨胀 ${mo.inflated_cells} 格`:'')+editHtml+
+      '<br>可切到「2D 地图编辑」页放大精修，或到「投影 2D · 导出」页打包';
+    document.getElementById('exPreviewTip').textContent='参数调整会自动刷新预览（编辑点云后也会刷新）';
+    statusEl.textContent=`预览完成（${((performance.now()-t0)/1000).toFixed(1)}s），满意后点导出`;
+  }catch(e){statusEl.textContent='预览失败: '+e.message;}
+  finally{if(btn)btn.disabled=false;}
+}
+document.getElementById('exPreviewBtn').onclick=refreshExPreview;
+document.getElementById('meRefresh').onclick=()=>refreshExPreview();
+['exRes','exFill','exObstacle','exZmin','exZmax','exOpening','exClosing','exMinCluster','exInflation'].forEach(id=>{
+  document.getElementById(id).addEventListener('input',()=>{
+    if(id==='exObstacle')document.getElementById('exObstacleV').textContent=(+exObstacle.value).toFixed(2);
+    scheduleExPreview();
+  });
+});
+document.querySelectorAll('[data-res]').forEach(b=>{
+  b.onclick=()=>{exRes.value=b.dataset.res;scheduleExPreview(80);};
+});
+// ---------- 3D point-cloud export ----------
+document.getElementById('exPcdGo').onclick=async()=>{
+  if(!sid){statusEl.textContent='先加载点云';return;}
+  try{
+    const j=await post(`/api/session/${sid}/export_points`,{path:document.getElementById('exPcdPath').value||null});
+    document.getElementById('exPcdResult').classList.remove('hidden');
+    document.getElementById('exPcdInfo').textContent=`${j.path}（${j.points.toLocaleString()} 点）`;
+    statusEl.textContent='3D 点云已导出';
+  }catch(e){statusEl.textContent='3D 导出失败: '+e.message;}
+};
+// ---------- 2D map edit canvas ----------
+let lastPreviewStats=null, mapEditTool=null, editDragging=null;
+function gridWH(){
+  const g=((lastPreviewStats&&lastPreviewStats.grid)||'').split('x');
+  return [parseInt(g[0]||0),parseInt(g[1]||0)];
+}
+function canvasCell(ev){
+  if(!lastPreviewStats)return null;
+  const cv=document.getElementById('exEditCv');
+  if(!cv.width||!cv.height)return null;
+  const r=cv.getBoundingClientRect();
+  const px=(ev.clientX-r.left)*(cv.width/r.width);
+  const py=(ev.clientY-r.top)*(cv.height/r.height);
+  const s=lastPreviewStats.preview_scale||1;
+  const [w,h]=gridWH();
+  const c=Math.floor(px*s), row=Math.floor(py*s);
+  if(c<0||row<0||c>=w||row>=h)return null;
+  return {c,row};
+}
+function setMapEditTool(t){
+  mapEditTool=(mapEditTool===t)?null:t;
+  ['meErase','mePaint','meWall'].forEach(id=>{
+    const b=document.getElementById(id);
+    const on=id==='me'+mapEditTool;
+    b.style.background=on?'#26436b':'';
+    b.style.color=on?'#fff':'';
+  });
+  const cv=document.getElementById('exEditCv');
+  cv.style.display=mapEditTool?'block':'none';
+  cv.getContext('2d').clearRect(0,0,cv.width,cv.height);
+}
+document.getElementById('meErase').onclick=()=>setMapEditTool('Erase');
+document.getElementById('mePaint').onclick=()=>setMapEditTool('Paint');
+document.getElementById('meWall').onclick=()=>setMapEditTool('Wall');
+document.getElementById('meReset').onclick=async()=>{
+  if(!sid)return;
+  try{
+    await post(`/api/session/${sid}/map_edit`,{op:'reset'});
+    setMapEditTool(null);
+    statusEl.textContent='地图手绘编辑已重置';
+    refreshExPreview();
+  }catch(e){statusEl.textContent='重置失败: '+e.message;}
+};
+(function(){
+  const cv=document.getElementById('exEditCv');
+  cv.addEventListener('mousedown',ev=>{
+    if(!mapEditTool)return;
+    const p=canvasCell(ev);if(!p)return;
+    ev.preventDefault();
+    editDragging={path:[p],start:p};
+  });
+  cv.addEventListener('mousemove',ev=>{
+    if(!editDragging)return;
+    const p=canvasCell(ev);if(!p)return;
+    const sc=(lastPreviewStats&&lastPreviewStats.preview_scale)||1;
+    const ctx=cv.getContext('2d');
+    if(mapEditTool==='Wall'){
+      ctx.clearRect(0,0,cv.width,cv.height);
+      ctx.strokeStyle='#e05555';ctx.lineWidth=3;
+      ctx.beginPath();
+      ctx.moveTo((editDragging.start.c+.5)/sc,(editDragging.start.row+.5)/sc);
+      ctx.lineTo((p.c+.5)/sc,(p.row+.5)/sc);
+      ctx.stroke();
+    }else{
+      editDragging.path.push(p);
+      ctx.fillStyle=mapEditTool==='Erase'?'rgba(76,201,119,.6)':'rgba(224,85,85,.6)';
+      ctx.fillRect(p.c/sc,p.row/sc,2/sc,2/sc);
+    }
+  });
+  addEventListener('mouseup',async ev=>{
+    if(!editDragging)return;
+    const d=editDragging;editDragging=null;
+    cv.getContext('2d').clearRect(0,0,cv.width,cv.height);
+    if(!lastPreviewStats)return;
+    const [w,h]=gridWH();
+    try{
+      if(mapEditTool==='Wall'){
+        const end=canvasCell(ev)||{c:d.start.c,row:d.start.row};
+        await post(`/api/session/${sid}/map_edit`,{op:'line',
+          line:[[d.start.c,d.start.row],[end.c,end.row]],
+          width:Math.max(1,+document.getElementById('meWallW').value||3)});
+      }else{
+        const br=Math.max(1,+document.getElementById('meBrush').value||2);
+        const half=(br>>1);
+        const cells=[];const seen=new Set();
+        for(const pt of d.path){
+          for(let du=-half;du<=half;du++)for(let dv=-half;dv<=half;dv++){
+            const c=pt.c+du,row=pt.row+dv;
+            if(c<0||row<0||c>=w||row>=h)continue;
+            const idx=row*w+c;
+            if(!seen.has(idx)){seen.add(idx);cells.push(idx);}
+          }
+        }
+        if(cells.length){
+          await post(`/api/session/${sid}/map_edit`,
+            {op:mapEditTool==='Erase'?'erase':'paint',cells});
+        }
+      }
+      await refreshExPreview();
+    }catch(err){statusEl.textContent='地图编辑失败: '+err.message;}
+  });
+})();
+// ---------- zoom / pan for the 2D edit viewport ----------
+let meZoom=1, mePanX=0, mePanY=0, meFitted=false;
+function applyMeTransform(){
+  const st=document.getElementById('meStage');
+  if(!st)return;
+  st.style.transform=`translate(${mePanX}px,${mePanY}px) scale(${meZoom})`;
+  const label=document.getElementById('meZoomLabel');
+  if(label)label.textContent=Math.round(meZoom*100)+'%';
+}
+function meFit(){
+  const img=document.getElementById('exPreviewImg');
+  const vp=document.getElementById('exPreviewWrap');
+  if(!img||!img.naturalWidth||!vp)return;
+  const pad=10;
+  meZoom=Math.min((vp.clientWidth-pad)/img.naturalWidth,(vp.clientHeight-pad)/img.naturalHeight,4);
+  meZoom=Math.max(0.1,meZoom);
+  mePanX=Math.max(0,(vp.clientWidth-img.naturalWidth*meZoom)/2);
+  mePanY=Math.max(0,(vp.clientHeight-img.naturalHeight*meZoom)/2);
+  applyMeTransform();
+}
+document.getElementById('meZoomIn').onclick=()=>{meZoom=Math.min(12,meZoom*1.3);applyMeTransform();};
+document.getElementById('meZoomOut').onclick=()=>{meZoom=Math.max(.1,meZoom/1.3);applyMeTransform();};
+document.getElementById('meZoomFit').onclick=meFit;
+(function(){
+  const vp=document.getElementById('exPreviewWrap');
+  vp.addEventListener('wheel',ev=>{
+    ev.preventDefault();
+    const r=vp.getBoundingClientRect();
+    const mx=ev.clientX-r.left, my=ev.clientY-r.top;
+    const f=ev.deltaY<0?1.15:1/1.15;
+    const nz=Math.min(12,Math.max(.1,meZoom*f));
+    mePanX=mx-(mx-mePanX)*(nz/meZoom);
+    mePanY=my-(my-mePanY)*(nz/meZoom);
+    meZoom=nz;
+    applyMeTransform();
+  },{passive:false});
+  let panDrag=null;
+  vp.addEventListener('mousedown',ev=>{
+    const onCanvas=ev.target.id==='exEditCv';
+    if(onCanvas&&ev.button===0&&mapEditTool)return; // drawing, not panning
+    panDrag={x:ev.clientX,y:ev.clientY,px:mePanX,py:mePanY};
+    ev.preventDefault();
+  });
+  addEventListener('mousemove',ev=>{
+    if(!panDrag)return;
+    mePanX=panDrag.px+(ev.clientX-panDrag.x);
+    mePanY=panDrag.py+(ev.clientY-panDrag.y);
+    applyMeTransform();
+  });
+  addEventListener('mouseup',()=>{panDrag=null;});
+})();
+// ---------- height-band reference planes ----------
+let zbPlaneLo=null,zbPlaneHi=null;
+function ensureZbPlanes(){
+  if(zbPlaneLo||!scene)return;
+  const mk=c=>{
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(200,200),
+      new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:0.08,side:THREE.DoubleSide,depthWrite:false}));
+    m.visible=false;scene.add(m);return m;
+  };
+  zbPlaneLo=mk(0x4cc977);
+  zbPlaneHi=mk(0xe8a13c);
+}
+function updateZbPlanes(){
+  ensureZbPlanes();
+  if(!zbPlaneLo)return;
+  const chk=document.getElementById('zbPlanes');
+  const on=chk&&chk.checked&&bounds;
+  const loEl=document.getElementById('zbLo'),hiEl=document.getElementById('zbHi');
+  const zlo=loEl&&loEl.value!==''?+loEl.value:(bounds?bounds.min[2]:0);
+  const zhi=hiEl&&hiEl.value!==''?+hiEl.value:(bounds?bounds.max[2]:1);
+  const cx=bounds?(bounds.min[0]+bounds.max[0])/2:0;
+  const cy=bounds?(bounds.min[1]+bounds.max[1])/2:0;
+  [[zbPlaneLo,zlo],[zbPlaneHi,zhi]].forEach(([p,z])=>{
+    p.visible=!!on;
+    p.position.set(cx,cy,z);
+  });
+}
+document.getElementById('zbPlanes').onchange=updateZbPlanes;
+['zbLo','zbHi'].forEach(id=>document.getElementById(id).addEventListener('input',updateZbPlanes));
+// ---------- clip-height planes: top-cut & z-clip visualization ----------
+let tcPlaneObj=null, exPlaneLoObj=null, exPlaneHiObj=null;
+let tcPlaneOn=false, exPlaneOn=false;
+let tcPlaneZ=null, exRangeZ=null;   // active clip heights driving the two-tone cloud tint
+function ensureClipPlanes(){
+  if(tcPlaneObj||!scene)return;
+  const mk=c=>{
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(200,200),
+      new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:0.10,side:THREE.DoubleSide,depthWrite:false}));
+    m.visible=false;scene.add(m);return m;
+  };
+  tcPlaneObj=mk(0xe05555);
+  exPlaneLoObj=mk(0x4cc977);
+  exPlaneHiObj=mk(0xe8a13c);
+}
+function clipPlaneXY(){
+  return bounds?[(bounds.min[0]+bounds.max[0])/2,(bounds.min[1]+bounds.max[1])/2]:[0,0];
+}
+function updateClipPlanes(){
+  ensureClipPlanes();
+  if(!tcPlaneObj)return;
+  const [cx,cy]=clipPlaneXY();
+  const tz=(bounds?bounds.min[2]:0)+(+document.getElementById('tcZ').value||2.5);
+  tcPlaneObj.visible=tcPlaneOn;
+  tcPlaneObj.position.set(cx,cy,tz);
+  const loEl=document.getElementById('exZmin'), hiEl=document.getElementById('exZmax');
+  const lo=loEl&&loEl.value!==''?+loEl.value:(bounds?bounds.min[2]:0);
+  const hi=hiEl&&hiEl.value!==''?+hiEl.value:(bounds?bounds.max[2]:1);
+  exPlaneLoObj.visible=exPlaneOn;
+  exPlaneLoObj.position.set(cx,cy,lo);
+  exPlaneHiObj.visible=exPlaneOn;
+  exPlaneHiObj.position.set(cx,cy,hi);
+  // two-tone tint: tint the points that lie on the "will be cut / excluded" side
+  tcPlaneZ=tcPlaneOn?tz:null;
+  exRangeZ=exPlaneOn?[lo,hi]:null;
+  try{rebuildColors();}catch(_){}
+}
+function setClipBtnState(btnId,on){
+  const b=document.getElementById(btnId);
+  b.style.background=on?'#26436b':'';
+  b.style.color=on?'#fff':'';
+}
+document.getElementById('tcPlaneBtn').onclick=()=>{
+  tcPlaneOn=!tcPlaneOn;
+  setClipBtnState('tcPlaneBtn',tcPlaneOn);
+  updateClipPlanes();
+  const z=((bounds?bounds.min[2]:0)+(+document.getElementById('tcZ').value||2.5)).toFixed(2);
+  statusEl.textContent=tcPlaneOn
+    ?`已显示顶部裁切平面：z≈${z}（相对地面 ${document.getElementById('tcZ').value||2.5}m，以点云最低处为基准近似）`
+    :'已隐藏顶部裁切平面';
+};
+document.getElementById('exPlaneBtn').onclick=()=>{
+  exPlaneOn=!exPlaneOn;
+  setClipBtnState('exPlaneBtn',exPlaneOn);
+  updateClipPlanes();
+  statusEl.textContent=exPlaneOn
+    ?`已显示 Z 截取平面（绿=下限 / 橙=上限；空值自动取点云范围）`
+    :'已隐藏 Z 截取平面';
+};
+document.getElementById('tcZ').addEventListener('input',updateClipPlanes);
+['exZmin','exZmax'].forEach(id=>document.getElementById(id).addEventListener('input',updateClipPlanes));
+document.getElementById('exGo').onclick=async()=>{
+  const btn=document.getElementById('exGo');btn.disabled=true;statusEl.textContent='导出中…';
+  const t0=performance.now();
+  try{
+    const j=await post(`/api/session/${sid}/export`,{
+      map_id:exId.value,map_version:exVer.value,resolution:+exRes.value,
+      vision_fill:exFill.value,run_bbs:exBbs.checked,
+      obstacle_min_height:+exObstacle.value,
+      z_min:exZmin.value===''?null:+exZmin.value,
+      z_max:exZmax.value===''?null:+exZmax.value,
+      map_opts:{
+        opening_cells:+exOpening.value||0,closing_cells:+exClosing.value||0,
+        min_cluster_cells:+exMinCluster.value||0,inflation_m:+exInflation.value||0}});
+    statusEl.textContent=`导出完成 ${j.result}（${((performance.now()-t0)/1000).toFixed(1)}s）`;
+    await refresh();renderExport(j.state.export);
+  }catch(e){statusEl.textContent='失败: '+e.message;}
+  finally{btn.disabled=false;}
+};
+document.getElementById('lyGround').onchange=e=>{showGround=e.target.checked;rebuildColors();};
+document.getElementById('lyNon').onchange=e=>{showNon=e.target.checked;rebuildColors();};
+document.getElementById('lyCanopy').onchange=e=>{showCanopy=e.target.checked;rebuildColors();};
+init();setTool('none');
+</script>
+</body>
+</html>

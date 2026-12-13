@@ -1,0 +1,7 @@
+# 3d2dmapmaker 运行依赖（网页工作台 + CLI 全功能部署）
+numpy>=1.21
+PyYAML>=6.0
+scipy>=1.7
+fastapi>=0.100
+uvicorn>=0.23
+python-multipart>=0.0.6

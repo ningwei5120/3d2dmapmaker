@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# 会话与生成物（可在新机器重新生成）
+workspace/
+maps/
+demo_map/
+cloth_nodes.txt
+
+# 编辑器
+.idea/
+.vscode/
+.DS_Store

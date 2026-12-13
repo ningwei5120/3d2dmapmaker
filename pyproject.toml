@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "3d2dmapmaker"
+version = "0.1.0"
+description = "3D point cloud to 2D navigation map maker with BBS relocalization asset pipeline"
+requires-python = ">=3.9"
+dependencies = [
+    "numpy>=1.21",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+speed = ["scipy>=1.7"]
+web = ["fastapi>=0.100", "uvicorn>=0.23", "python-multipart>=0.0.6"]
+
+[project.scripts]
+mapmaker = "mapmaker.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["mapmaker*"]
